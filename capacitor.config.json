@@ -1,0 +1,8 @@
+{
+  "appId": "com.nvwa.depth3d",
+  "appName": "裸眼3D",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

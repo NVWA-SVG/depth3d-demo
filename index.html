@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>图片转裸眼3D Demo</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-badge">WebGL2 + AI 3D</span>
+          <h1>图片转裸眼3D Demo</h1>
+          <p class="subtitle">
+            内置 Depth-Anything-V2-Base 本地推理 · 支持本机 RTX GPU 真 3D 场景与 AI 背景补全
+          </p>
+        </div>
+
+        <div class="status-card" id="statusCard">
+          <div class="status-row">
+            <span class="status-dot" id="statusDot"></span>
+            <span class="status-text" id="statusText">准备就绪，请上传图片或使用示例图</span>
+            <span class="device-badge" id="deviceBadge">待检测</span>
+          </div>
+          <div class="progress-track" id="progressTrack" aria-hidden="true">
+            <div class="progress-bar" id="progressBar"></div>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="viewport-panel">
+          <div class="dropzone" id="dropzone" tabindex="0">
+            <canvas id="glCanvas"></canvas>
+            <canvas id="gl3dCanvas" class="hidden"></canvas>
+            <button type="button" class="fs-exit-btn" id="fsExitBtn">退出全屏 (Esc)</button>
+
+            <div class="empty-overlay" id="emptyOverlay">
+              <div class="empty-icon">🧊</div>
+              <h2>拖拽图片到此处，或点击上传</h2>
+              <p>支持 JPG / PNG / WebP，完全在本地运行，不上传第三方服务器</p>
+              <div class="empty-actions">
+                <button type="button" class="btn btn-primary" id="uploadTriggerBtn">
+                  选择本地图片
+                </button>
+                <button type="button" class="btn btn-secondary" id="samplePrimaryBtn">
+                  使用示例图
+                </button>
+              </div>
+            </div>
+
+            <div class="busy-overlay hidden" id="busyOverlay">
+              <div class="spinner"></div>
+              <div class="busy-label" id="busyLabel">正在估计深度…</div>
+            </div>
+          </div>
+
+          <div class="viewport-toolbar">
+            <div class="toolbar-group">
+              <button type="button" class="btn btn-sm btn-primary" id="fullscreenBtn">
+                ⛶ 全屏
+              </button>
+              <button type="button" class="btn btn-sm btn-secondary" id="reuploadBtn">
+                更换图片
+              </button>
+              <button type="button" class="btn btn-sm btn-ghost sample-btn" data-sample="samples/cyberpunk-cat.jpg">
+                示例 1：赛博霓虹猫
+              </button>
+              <button type="button" class="btn btn-sm btn-ghost sample-btn" data-sample="samples/forest-gate.jpg">
+                示例 2：森林古门
+              </button>
+            </div>
+            <div class="toolbar-group">
+              <a
+                id="apkLink"
+                class="btn btn-sm btn-ghost hidden"
+                href="https://github.com/NVWA-SVG/depth3d-demo/releases/latest/download/depth3d-demo.apk"
+              >
+                📱 下载安卓 APK
+              </a>
+              <label class="btn btn-sm btn-ghost file-label" for="customDepthInput">
+                上传自定义深度图
+              </label>
+              <input type="file" id="imageInput" accept="image/*" hidden />
+              <input type="file" id="customDepthInput" accept="image/*" hidden />
+            </div>
+          </div>
+        </section>
+
+        <aside class="control-panel">
+          <div class="panel-section" id="engineSection">
+            <div class="section-head">
+              <h3>渲染引擎</h3>
+              <span class="gpu-pill" id="gpuStatusBadge">检测中…</span>
+            </div>
+
+            <div class="segmented-2" role="group" aria-label="渲染引擎">
+              <button type="button" class="eng-btn active" data-engine="2.5d">2.5D 实时视差</button>
+              <button type="button" class="eng-btn" data-engine="3d">真 3D 场景</button>
+            </div>
+
+            <button type="button" class="btn btn-primary" id="generate3dBtn" disabled>
+              ✨ 本机 GPU 生成真 3D 场景
+            </button>
+
+            <div class="true3d-controls hidden" id="true3dControls">
+              <div class="segmented-2" role="group" aria-label="真3D渲染风格">
+                <button type="button" class="style-btn active" data-style="mesh">真 3D 网格</button>
+                <button type="button" class="style-btn" data-style="splat">3D 高斯点云</button>
+              </div>
+              <div class="mini-actions">
+                <button type="button" class="btn btn-sm btn-secondary" id="resetCamBtn">
+                  重置视角
+                </button>
+                <button type="button" class="btn btn-sm btn-secondary" id="downloadBgBtn" disabled>
+                  下载 AI 补全背景图
+                </button>
+              </div>
+            </div>
+            <p class="hint" id="engineHint">
+              真 3D 模式调用本机 RTX 显卡运行 Depth-Anything-V2-Large + LaMa AI 补全，支持大角度自由旋转。
+            </p>
+          </div>
+
+          <div class="panel-section">
+            <h3>交互模式</h3>
+            <div class="segmented" role="group" aria-label="交互模式">
+              <button type="button" class="seg-btn active" data-mode="auto">自动动画</button>
+              <button type="button" class="seg-btn" data-mode="pointer">鼠标 / 触控</button>
+              <button type="button" class="seg-btn" data-mode="gyro">陀螺仪</button>
+            </div>
+            <p class="hint" id="modeHint">当前：自动 Lissajous 环绕视差</p>
+          </div>
+
+          <div class="panel-section">
+            <h3>3D 视差参数</h3>
+
+            <label class="slider-field">
+              <div class="slider-header">
+                <span>3D 强度</span>
+                <span class="slider-val" id="strengthVal">0.045</span>
+              </div>
+              <input
+                type="range"
+                id="strengthSlider"
+                min="0"
+                max="0.1"
+                step="0.002"
+                value="0.045"
+              />
+            </label>
+
+            <label class="slider-field">
+              <div class="slider-header">
+                <span>焦平面（0=远景，1=前景）</span>
+                <span class="slider-val" id="focusVal">0.55</span>
+              </div>
+              <input
+                type="range"
+                id="focusSlider"
+                min="0"
+                max="1"
+                step="0.01"
+                value="0.55"
+              />
+            </label>
+
+            <label class="slider-field" id="dofField">
+              <div class="slider-header">
+                <span>景深虚化</span>
+                <span class="slider-val" id="dofVal">0.35</span>
+              </div>
+              <input
+                type="range"
+                id="dofSlider"
+                min="0"
+                max="1"
+                step="0.05"
+                value="0.35"
+              />
+            </label>
+
+            <label class="slider-field" id="lightField">
+              <div class="slider-header">
+                <span>动态微光</span>
+                <span class="slider-val" id="lightVal">0.25</span>
+              </div>
+              <input
+                type="range"
+                id="lightSlider"
+                min="0"
+                max="1"
+                step="0.05"
+                value="0.25"
+              />
+            </label>
+
+            <label class="slider-field">
+              <div class="slider-header">
+                <span>动画速度</span>
+                <span class="slider-val" id="speedVal">1.0x</span>
+              </div>
+              <input
+                type="range"
+                id="speedSlider"
+                min="0.2"
+                max="3.0"
+                step="0.1"
+                value="1.0"
+              />
+            </label>
+
+            <label class="checkbox-field" id="popoutField">
+              <input type="checkbox" id="popoutCheck" />
+              <span>破框出屏 3D 画框</span>
+            </label>
+
+            <label class="checkbox-field" id="showDepthField">
+              <input type="checkbox" id="showDepthCheck" />
+              <span>显示深度图（白=近，黑=远）</span>
+            </label>
+          </div>
+
+          <div class="panel-section" id="sourceSection">
+            <h3>前端模型源</h3>
+            <label class="select-field">
+              <span>Depth-Anything-V2-Base</span>
+              <select id="sourceSelect">
+                <option value="local" selected>内置模型（离线，推荐）</option>
+                <option value="mirror">hf-mirror.com（国内镜像）</option>
+                <option value="huggingface">huggingface.co（官方源）</option>
+              </select>
+            </label>
+            <p class="hint">已升级为精度更高的 Base 模型（内置离线），首次加载后浏览器自动缓存。</p>
+          </div>
+
+          <div class="panel-section actions-section">
+            <h3>导出</h3>
+            <div class="action-buttons">
+              <button type="button" class="btn btn-secondary" id="downloadDepthBtn" disabled>
+                下载深度图
+              </button>
+              <button type="button" class="btn btn-primary" id="exportVideoBtn" disabled>
+                导出 3D 视频 (WebM)
+              </button>
+            </div>
+            <p class="hint" id="exportHint">视频导出将录制一个完整自动环绕周期（约 4 秒）。</p>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
